@@ -12,15 +12,23 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
+// HDディスプレイ（1280x720）のタスクバー・タイトルバーを除いた作業領域にも収まる初期ウィンドウサイズ定義。
+const (
+	defaultWindowWidth  = 1120
+	defaultWindowHeight = 620
+	minWindowWidth      = 840
+	minWindowHeight     = 560
+)
+
 func main() {
 	app := NewApp()
 
 	err := wails.Run(&options.App{
 		Title:     "PdfPageComposer",
-		Width:     1240,
-		Height:    820,
-		MinWidth:  840,
-		MinHeight: 560,
+		Width:     defaultWindowWidth,
+		Height:    defaultWindowHeight,
+		MinWidth:  minWindowWidth,
+		MinHeight: minWindowHeight,
 		AssetServer: &assetserver.Options{
 			Assets:     assets,
 			Middleware: app.localPDFMiddleware,
@@ -33,6 +41,7 @@ func main() {
 		},
 		BackgroundColour: &options.RGBA{R: 248, G: 250, B: 252, A: 1},
 		OnStartup:        app.startup,
+		OnDomReady:       app.domReady,
 		Bind: []interface{}{
 			app,
 		},
