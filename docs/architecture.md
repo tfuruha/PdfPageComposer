@@ -62,6 +62,11 @@ sequenceDiagram
   - `sourceId` に対応する登録済みローカルPDFファイルパスを `Service.GetSource(sourceId)` で解決し、`http.ServeFile`（`Cache-Control: no-store`）で返す。
   - 未登録の `sourceId` が指定された場合は `404 Not Found` を返す（任意のファイルパス読み取りを防ぐセキュリティ境界）。
 
+### 3.3 ウィンドウサイズとディスプレイ対応
+- **初期サイズ**: `1120×620`（最小 `840×560`）とし、HD（`1280×720`）解像度や FullHD 150% DPI スケーリング相当の環境でもタスクバー・タイトルバーを含めて画面内に収まる設計とする。
+- **起動時クランプ**: Linux (GTK3) 環境では `OnStartup` 時点でウィンドウが未生成の可能性があるため、`OnDomReady`（`App.domReady`）にて `runtime.ScreenGetAll` を呼び出し、表示中モニター（`IsCurrent` 優先 → `IsPrimary` → 先頭）の論理解像度を取得する。
+- **狭小・高 DPI 環境への追従**: 画面の安全領域（横マージン `80px`・縦マージン `100px` を差し引いた範囲）を超過する場合のみ、ウィンドウサイズを縮小して中央配置する（必要に応じて `runtime.WindowSetMinSize` で最小サイズ制約も緩和）。画面情報の取得に失敗した場合は初期サイズのまま安全に継続する。
+
 ---
 
 ## 4. 実装原則・エラーハンドリング

@@ -81,7 +81,7 @@ PdfPageComposer は、Wails v2、Go (`pdfcpu`)、Svelte (TypeScript + `pdfjs-dis
 bun install --cwd frontend
 
 # 2. バックエンド単体テスト
-go test -v -race ./internal/pdfcomposer/...
+go test -v -race ./...
 
 # 3. フロントエンド単体テスト & 型チェック
 bun run --cwd frontend test

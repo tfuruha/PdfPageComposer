@@ -27,6 +27,7 @@ PdfPageComposer/
 │   └── frontend_ui_state.md         # フロントエンド状態管理・UI設計仕様
 ├── main.go                          # Wails エントリポイント & AssetHandler 設定
 ├── app.go                           # Wails バインディング層 (App 構造体)
+├── window_size_test.go              # ウィンドウサイズ調整単体テスト
 ├── internal/
 │   └── pdfcomposer/                 # PDF解析・合成・一時ファイル管理パッケージ
 │       ├── types.go                 # 入出力データ構造定義
@@ -86,7 +87,7 @@ PdfPageComposer/
    - `go.sum` および `frontend/bun.lock` は必ず Git 管理対象に含める。
    - プロジェクトルート直下に誤って `package-lock.json` や `bun.lock` を生成しないこと（フロントエンド操作は必ず `frontend/` ディレクトリ内で行う）。
 2. **主要コマンド**:
-   - バックエンドテスト: `go test -v -race ./internal/pdfcomposer/...`
+   - バックエンドテスト: `go test -v -race ./...`
    - フロントエンド依存インストール: `bun install --cwd frontend`
    - フロントエンドテスト: `bun run --cwd frontend test`
    - フロントエンド型チェック: `bun run --cwd frontend check`
