@@ -2,6 +2,7 @@ package pdfcomposer
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -106,6 +107,26 @@ func TestRegisterFileAndGetSource(t *testing.T) {
 	}
 }
 
+// testPageCount counts pages using a stateless pdfcpu configuration without touching the user config directory.
+func testPageCount(t *testing.T, path string) int {
+	t.Helper()
+	conf, err := newStatelessConfig()
+	if err != nil {
+		t.Fatalf("newStatelessConfig failed: %v", err)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatalf("failed to open %s: %v", path, err)
+	}
+	defer f.Close()
+
+	count, err := api.PageCount(context.Background(), f, conf)
+	if err != nil {
+		t.Fatalf("PageCount failed on %s: %v", path, err)
+	}
+	return count
+}
+
 func TestCompose_MergeDeleteReorderAndRotate(t *testing.T) {
 	tempDir := t.TempDir()
 	pdfA := filepath.Join(tempDir, "docA.pdf")
@@ -137,10 +158,7 @@ func TestCompose_MergeDeleteReorderAndRotate(t *testing.T) {
 		t.Fatalf("Compose failed: %v", err)
 	}
 
-	outCount, err := api.PageCountFile(outPath)
-	if err != nil {
-		t.Fatalf("PageCountFile on output failed: %v", err)
-	}
+	outCount := testPageCount(t, outPath)
 	if outCount != 3 {
 		t.Errorf("expected output PDF to have 3 pages, got %d", outCount)
 	}
@@ -299,10 +317,7 @@ func TestCompose_AtomicOverwriteExistingNonSourceFile(t *testing.T) {
 		t.Fatalf("Compose atomic overwrite failed: %v", err)
 	}
 
-	outCount, err := api.PageCountFile(existingOut)
-	if err != nil {
-		t.Fatalf("PageCountFile failed: %v", err)
-	}
+	outCount := testPageCount(t, existingOut)
 	if outCount != 2 {
 		t.Errorf("expected 2 pages in overwritten output, got %d", outCount)
 	}

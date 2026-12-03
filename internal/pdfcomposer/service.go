@@ -1,6 +1,7 @@
 package pdfcomposer
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -52,15 +53,23 @@ type Service struct {
 
 // NewService creates and initializes a new PDF composer Service.
 func NewService() *Service {
-	// Disable pdfcpu's default on-disk configuration directory creation
-	// so the application remains self-contained on both Linux and Windows.
-	api.DisableConfigDir()
-
 	return &Service{
 		sources: make(map[string]SourcePDF),
 		pathMap: make(map[string]string),
 		nextID:  1,
 	}
+}
+
+// newStatelessConfig returns a fresh pdfcpu stateless configuration so no on-disk
+// configuration directory is created on Linux or Windows.
+func newStatelessConfig() (*model.Configuration, error) {
+	conf, err := api.LoadConfiguration(api.ConfigurationOptions{
+		Mode: api.ConfigurationModeStateless,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to load stateless pdfcpu configuration: %w", err)
+	}
+	return conf, nil
 }
 
 // RegisterFile validates a PDF file on disk, determines its page count,
@@ -84,7 +93,18 @@ func (s *Service) RegisterFile(filePath string) (SourcePDF, error) {
 		return SourcePDF{}, fmt.Errorf("path %q is a directory, not a PDF file", absPath)
 	}
 
-	pageCount, err := api.PageCountFile(absPath)
+	conf, err := newStatelessConfig()
+	if err != nil {
+		return SourcePDF{}, err
+	}
+
+	f, err := os.Open(absPath)
+	if err != nil {
+		return SourcePDF{}, fmt.Errorf("failed to open PDF file %q: %w", filepath.Base(absPath), err)
+	}
+	defer f.Close()
+
+	pageCount, err := api.PageCount(context.Background(), f, conf)
 	if err != nil {
 		return SourcePDF{}, fmt.Errorf("invalid or encrypted PDF file %q: %w", filepath.Base(absPath), err)
 	}
@@ -247,23 +267,29 @@ func (s *Service) Compose(req ExportRequest) error {
 		return err
 	}
 
+	conf, err := newStatelessConfig()
+	if err != nil {
+		return err
+	}
+
 	tempDir, err := os.MkdirTemp("", "pdfpagecomposer-*")
 	if err != nil {
 		return fmt.Errorf("failed to create temporary working directory: %w", err)
 	}
 	defer os.RemoveAll(tempDir)
 
+	ctx := context.Background()
 	chunkPaths := make([]string, 0, len(resolved))
 	for i, page := range resolved {
 		chunkPath := filepath.Join(tempDir, fmt.Sprintf("page_%05d.pdf", i+1))
 		pageSelection := []string{strconv.Itoa(page.pageNumber)}
 
-		if err := api.TrimFile(page.srcPath, chunkPath, pageSelection, model.NewDefaultConfiguration()); err != nil {
+		if err := api.TrimFile(ctx, page.srcPath, chunkPath, pageSelection, conf); err != nil {
 			return fmt.Errorf("failed to extract page %d from %q: %w", page.pageNumber, filepath.Base(page.srcPath), err)
 		}
 
 		if page.rotation != 0 {
-			if err := api.RotateFile(chunkPath, "", page.rotation, nil, model.NewDefaultConfiguration()); err != nil {
+			if err := api.RotateFile(ctx, chunkPath, "", page.rotation, nil, conf); err != nil {
 				return fmt.Errorf("failed to rotate page %d by %d degrees: %w", i+1, page.rotation, err)
 			}
 		}
@@ -275,7 +301,7 @@ func (s *Service) Compose(req ExportRequest) error {
 	if len(chunkPaths) == 1 {
 		mergedTempPath = chunkPaths[0]
 	} else {
-		if err := api.MergeCreateFile(chunkPaths, mergedTempPath, false, model.NewDefaultConfiguration()); err != nil {
+		if err := api.MergeCreateFile(ctx, chunkPaths, mergedTempPath, false, conf); err != nil {
 			return fmt.Errorf("failed to merge PDF pages: %w", err)
 		}
 	}
