@@ -1,17 +1,25 @@
 <script lang="ts">
-  export let onSelectFiles: () => void;
-  export let disabled = false;
+  interface Props {
+    onSelectFiles: () => void;
+    disabled?: boolean;
+  }
+
+  let {onSelectFiles, disabled = false}: Props = $props();
 </script>
 
-<!-- svelte-ignore a11y-no-static-element-interactions -->
-<div class="empty-dropzone" on:dragover|preventDefault on:drop|preventDefault>
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+  class="empty-dropzone"
+  ondragover={(e) => e.preventDefault()}
+  ondrop={(e) => e.preventDefault()}
+>
   <div class="dropzone-card">
     <div class="dropzone-icon" aria-hidden="true">📄</div>
     <h2>PDFファイルをここへドラッグ＆ドロップ</h2>
     <p>
       複数のPDFファイルを読み込んで、ページの並び替え・不要ページの削除・別PDFの差し込み・回転を行えます。
     </p>
-    <button type="button" class="btn btn-primary btn-lg" on:click={onSelectFiles} {disabled}>
+    <button type="button" class="btn btn-primary btn-lg" onclick={onSelectFiles} {disabled}>
       PDFファイルを選択する
     </button>
     <ul class="shortcut-hints">

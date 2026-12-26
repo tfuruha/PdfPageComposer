@@ -28,15 +28,17 @@
 
   let unsubscribeFileDrop: (() => void) | null = null;
   let fileOrderModalRef: FileOrderModal | null = null;
-  let isExportMenuOpen = false;
-  let isFileOrderModalOpen = false;
-  let isAboutModalOpen = false;
-  let fileOrderModalMode: 'import' | 'reorder' = 'import';
-  let pendingImportSources: SourcePDF[] = [];
+  let isExportMenuOpen = $state(false);
+  let isFileOrderModalOpen = $state(false);
+  let isAboutModalOpen = $state(false);
+  let fileOrderModalMode = $state<'import' | 'reorder'>('import');
+  let pendingImportSources = $state.raw<SourcePDF[]>([]);
   let pendingImportInsertIndex: number | undefined = undefined;
 
-  $: pageCountBySourceId = Object.fromEntries(
-    $activeSourceEntries.map((entry) => [entry.source.id, entry.activePageCount]),
+  const pageCountBySourceId = $derived(
+    Object.fromEntries(
+      $activeSourceEntries.map((entry) => [entry.source.id, entry.activePageCount]),
+    ),
   );
 
   function hasOpenModal(): boolean {
@@ -408,7 +410,7 @@
       <button
         type="button"
         class="notice-close"
-        on:click={() => editorStore.setNotice(null)}
+        onclick={() => editorStore.setNotice(null)}
         aria-label="通知を閉じる"
       >
         ✕
@@ -424,7 +426,7 @@
         <button
           type="button"
           class="btn-link"
-          on:click={() => editorStore.selectAll()}
+          onclick={() => editorStore.selectAll()}
           disabled={$editorStore.isBusy}
         >
           すべて選択
@@ -433,7 +435,7 @@
         <button
           type="button"
           class="btn-link"
-          on:click={() => editorStore.clearSelection()}
+          onclick={() => editorStore.clearSelection()}
           disabled={$editorStore.isBusy || $editorStore.selectedIds.length === 0}
         >
           選択解除
@@ -442,7 +444,7 @@
         <button
           type="button"
           class="btn-link danger"
-          on:click={handleClearAll}
+          onclick={handleClearAll}
           disabled={$editorStore.isBusy}
         >
           すべてクリア

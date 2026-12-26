@@ -1,14 +1,18 @@
 <script lang="ts">
-  import {onDestroy, onMount} from 'svelte';
+  import {onDestroy, onMount, untrack} from 'svelte';
   import {editorStore} from '../state/editorStore';
   import {getSourceAccentColor} from '../types';
   import PageCard from './PageCard.svelte';
 
-  export let onInsertPDFAt: (index: number) => void;
+  interface Props {
+    onInsertPDFAt: (index: number) => void;
+  }
+
+  let {onInsertPDFAt}: Props = $props();
 
   let workspaceElement: HTMLElement | null = null;
-  let draggedIds: string[] = [];
-  let dropTargetIndex: number | null = null;
+  let draggedIds = $state.raw<string[]>([]);
+  let dropTargetIndex = $state<number | null>(null);
   let autoScrollRafId: number | null = null;
   let autoScrollSpeed = 0;
 
@@ -19,12 +23,14 @@
   } as const;
 
   // ドラッグ中に Undo や削除でページ配列が変わった場合、残留状態を安全に解除する
-  $: if (draggedIds.length > 0) {
-    const existingIds = new Set($editorStore.pages.map((p) => p.id));
-    if (draggedIds.some((id) => !existingIds.has(id))) {
-      handleDragEnd();
+  $effect(() => {
+    if (draggedIds.length > 0) {
+      const existingIds = new Set($editorStore.pages.map((p) => p.id));
+      if (draggedIds.some((id) => !existingIds.has(id))) {
+        untrack(() => handleDragEnd());
+      }
     }
-  }
+  });
 
   function startAutoScroll(): void {
     if (autoScrollRafId !== null) {
@@ -140,38 +146,49 @@
   });
 </script>
 
-<!-- svelte-ignore a11y-no-static-element-interactions -->
+<!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   bind:this={workspaceElement}
   class="grid-workspace"
-  on:dragover={handleWorkspaceDragOver}
-  on:drop={handleDrop}
-  on:dragend={handleDragEnd}
+  ondragover={handleWorkspaceDragOver}
+  ondrop={handleDrop}
+  ondragend={handleDragEnd}
 >
   <div
     class="page-grid"
     style={`--card-min-width: ${GRID_MIN_WIDTH[$editorStore.thumbnailSize]}`}
   >
     {#each $editorStore.pages as page, index (page.id)}
-      {@const prev = index > 0 ? $editorStore.pages[index - 1] : null}
-      {@const isDiscontinuous =
-        prev !== null && prev.sourceId === page.sourceId && page.originalPage !== prev.originalPage + 1}
-      {@const prevPageNumber = prev ? prev.originalPage : null}
-      {@const sourceAccentColor = getSourceAccentColor(page.sourceId)}
+      {const prev = $derived(index > 0 ? $editorStore.pages[index - 1] : null)}
+      {const isDiscontinuous = $derived(
+        prev !== null && prev.sourceId === page.sourceId && page.originalPage !== prev.originalPage + 1,
+      )}
+      {const prevPageNumber = $derived(prev ? prev.originalPage : null)}
+      {const sourceAccentColor = $derived(getSourceAccentColor(page.sourceId))}
 
       <div
-        class="card-slot-wrapper"
-        class:drop-before={dropTargetIndex === index}
-        class:drop-after={dropTargetIndex === index + 1 && index === $editorStore.pages.length - 1}
-        on:dragover={(e) => handleDragOverCard(e, index)}
+        class={[
+          'card-slot-wrapper',
+          {
+            'drop-before': dropTargetIndex === index,
+            'drop-after': dropTargetIndex === index + 1 && index === $editorStore.pages.length - 1,
+          },
+        ]}
+        ondragover={(e) => handleDragOverCard(e, index)}
       >
         <button
           type="button"
           class="insert-slot-btn left"
           disabled={$editorStore.isBusy}
           title={`ページ ${index + 1} の前に別のPDFを挿入`}
-          on:click|stopPropagation={() => onInsertPDFAt(index)}
-          on:dragover|stopPropagation={(e) => handleDragOverSlot(e, index)}
+          onclick={(e) => {
+            e.stopPropagation();
+            onInsertPDFAt(index);
+          }}
+          ondragover={(e) => {
+            e.stopPropagation();
+            handleDragOverSlot(e, index);
+          }}
         >
           ＋
         </button>
@@ -203,8 +220,14 @@
             class="insert-slot-btn right"
             disabled={$editorStore.isBusy}
             title="末尾に別のPDFを挿入"
-            on:click|stopPropagation={() => onInsertPDFAt(index + 1)}
-            on:dragover|stopPropagation={(e) => handleDragOverSlot(e, index + 1)}
+            onclick={(e) => {
+              e.stopPropagation();
+              onInsertPDFAt(index + 1);
+            }}
+            ondragover={(e) => {
+              e.stopPropagation();
+              handleDragOverSlot(e, index + 1);
+            }}
           >
             ＋
           </button>

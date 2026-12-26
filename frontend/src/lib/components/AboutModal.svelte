@@ -1,26 +1,32 @@
 <script lang="ts">
   import {tick} from 'svelte';
 
-  export let isOpen = false;
-  export let onClose: () => void;
+  interface Props {
+    isOpen?: boolean;
+    onClose: () => void;
+  }
 
-  let dialogElement: HTMLElement | null = null;
+  let {isOpen = false, onClose}: Props = $props();
+
+  let dialogElement = $state<HTMLElement | null>(null);
   let wasOpen = false;
 
-  $: if (isOpen && !wasOpen) {
-    wasOpen = true;
-    void tick().then(() => {
-      dialogElement?.focus();
-    });
-  } else if (!isOpen && wasOpen) {
-    wasOpen = false;
-  }
+  $effect(() => {
+    if (isOpen && !wasOpen) {
+      wasOpen = true;
+      void tick().then(() => {
+        dialogElement?.focus();
+      });
+    } else if (!isOpen && wasOpen) {
+      wasOpen = false;
+    }
+  });
 </script>
 
 {#if isOpen}
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="modal-backdrop" on:click={onClose}>
+  <div class="modal-backdrop" onclick={onClose}>
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
@@ -30,11 +36,11 @@
       aria-modal="true"
       tabindex="-1"
       aria-labelledby="about-modal-title"
-      on:click|stopPropagation
+      onclick={(e) => e.stopPropagation()}
     >
       <header class="modal-header">
         <h2 id="about-modal-title" class="modal-title">ℹ アプリ情報 & ライセンス</h2>
-        <button type="button" class="btn-close" on:click={onClose} aria-label="閉じる">✕</button>
+        <button type="button" class="btn-close" onclick={onClose} aria-label="閉じる">✕</button>
       </header>
 
       <div class="modal-body">
@@ -95,7 +101,7 @@
       </div>
 
       <footer class="modal-footer">
-        <button type="button" class="btn btn-secondary" on:click={onClose}>閉じる</button>
+        <button type="button" class="btn btn-secondary" onclick={onClose}>閉じる</button>
       </footer>
     </div>
   </div>

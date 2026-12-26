@@ -10,20 +10,35 @@
   } from '../state/editorStore';
   import type {ThumbnailSize} from '../types';
 
-  export let onNewProject: () => void;
-  export let onInsertPDFBefore: () => void;
-  export let onInsertPDFAfter: () => void;
-  export let onOpenFileOrder: () => void;
-  export let onExportPDF: () => void;
-  export let onExportSelectedPDF: () => void;
-  export let onOpenAbout: () => void;
-  export let isExportMenuOpen = false;
+  interface Props {
+    onNewProject: () => void;
+    onInsertPDFBefore: () => void;
+    onInsertPDFAfter: () => void;
+    onOpenFileOrder: () => void;
+    onExportPDF: () => void;
+    onExportSelectedPDF: () => void;
+    onOpenAbout: () => void;
+    isExportMenuOpen?: boolean;
+  }
+
+  let {
+    onNewProject,
+    onInsertPDFBefore,
+    onInsertPDFAfter,
+    onOpenFileOrder,
+    onExportPDF,
+    onExportSelectedPDF,
+    onOpenAbout,
+    isExportMenuOpen = $bindable(false),
+  }: Props = $props();
 
   let exportMenuWrapper: HTMLElement | null = null;
 
-  $: if ($editorStore.isBusy || $editorStore.pages.length === 0) {
-    isExportMenuOpen = false;
-  }
+  $effect(() => {
+    if ($editorStore.isBusy || $editorStore.pages.length === 0) {
+      isExportMenuOpen = false;
+    }
+  });
 
   function handleSizeChange(event: Event): void {
     const select = event.currentTarget as HTMLSelectElement;
@@ -85,7 +100,7 @@
     <button
       type="button"
       class="btn btn-outline"
-      on:click={onNewProject}
+      onclick={onNewProject}
       disabled={$editorStore.isBusy || $editorStore.pages.length === 0}
       title="現在の編集内容をクリアして新しい作業を開始します (Ctrl+N)"
     >
@@ -97,7 +112,7 @@
     <button
       type="button"
       class="btn btn-outline"
-      on:click={onInsertPDFBefore}
+      onclick={onInsertPDFBefore}
       disabled={$editorStore.isBusy || !$hasSelection}
       title="選択中のページの直前に別のPDFファイルを挿入します"
     >
@@ -107,7 +122,7 @@
     <button
       type="button"
       class="btn btn-outline"
-      on:click={onInsertPDFAfter}
+      onclick={onInsertPDFAfter}
       disabled={$editorStore.isBusy || !$hasSelection}
       title="選択中のページの直後に別のPDFファイルを挿入します"
     >
@@ -117,7 +132,7 @@
     <button
       type="button"
       class="btn btn-outline"
-      on:click={onOpenFileOrder}
+      onclick={onOpenFileOrder}
       disabled={$editorStore.isBusy || $uniqueSourceCount < 2}
       title="読み込まれているファイル全体の並び替え・ソートを行います"
     >
@@ -129,7 +144,7 @@
     <button
       type="button"
       class="btn btn-icon"
-      on:click={() => editorStore.cutSelection()}
+      onclick={() => editorStore.cutSelection()}
       disabled={$editorStore.isBusy || !$hasSelection}
       title="選択ページを切り取り (Ctrl+X)"
       aria-label="切り取り"
@@ -139,7 +154,7 @@
     <button
       type="button"
       class="btn btn-icon"
-      on:click={() => editorStore.pasteCutPages()}
+      onclick={() => editorStore.pasteCutPages()}
       disabled={$editorStore.isBusy || !$hasCutPages}
       title="カットしたページを現在の選択位置の後へ貼り付け (Ctrl+V)"
       aria-label="貼り付け"
@@ -152,7 +167,7 @@
     <button
       type="button"
       class="btn btn-icon"
-      on:click={() => editorStore.undo()}
+      onclick={() => editorStore.undo()}
       disabled={$editorStore.isBusy || !$canUndo}
       title="元に戻す (Ctrl+Z)"
       aria-label="元に戻す"
@@ -162,7 +177,7 @@
     <button
       type="button"
       class="btn btn-icon"
-      on:click={() => editorStore.redo()}
+      onclick={() => editorStore.redo()}
       disabled={$editorStore.isBusy || !$canRedo}
       title="やり直す (Ctrl+Y)"
       aria-label="やり直す"
@@ -175,7 +190,7 @@
     <button
       type="button"
       class="btn btn-icon"
-      on:click={() => editorStore.rotatePages([], -90)}
+      onclick={() => editorStore.rotatePages([], -90)}
       disabled={$editorStore.isBusy || !$hasSelection}
       title="選択ページを左に90度回転 (Shift+R / L)"
     >
@@ -184,7 +199,7 @@
     <button
       type="button"
       class="btn btn-icon"
-      on:click={() => editorStore.rotatePages([], 90)}
+      onclick={() => editorStore.rotatePages([], 90)}
       disabled={$editorStore.isBusy || !$hasSelection}
       title="選択ページを右に90度回転 (R)"
     >
@@ -193,7 +208,7 @@
     <button
       type="button"
       class="btn btn-danger-outline"
-      on:click={() => editorStore.deletePages()}
+      onclick={() => editorStore.deletePages()}
       disabled={$editorStore.isBusy || !$hasSelection}
       title="選択ページを削除 (Delete)"
     >
@@ -204,7 +219,7 @@
   <div class="toolbar-group toolbar-right">
     <label class="size-selector">
       <span>表示:</span>
-      <select value={$editorStore.thumbnailSize} on:change={handleSizeChange}>
+      <select value={$editorStore.thumbnailSize} onchange={handleSizeChange}>
         <option value="small">小</option>
         <option value="medium">中</option>
         <option value="large">大</option>
@@ -216,7 +231,7 @@
         <button
           type="button"
           class="btn btn-primary split-btn-main"
-          on:click={handleMainExportClick}
+          onclick={handleMainExportClick}
           disabled={$editorStore.isBusy || $editorStore.pages.length === 0}
           title="全ページを現在の並び順・回転状態でPDF保存します (Ctrl+S)"
         >
@@ -225,7 +240,7 @@
         <button
           type="button"
           class="btn btn-primary split-btn-toggle"
-          on:click={toggleExportMenu}
+          onclick={toggleExportMenu}
           disabled={$editorStore.isBusy || $editorStore.pages.length === 0}
           aria-haspopup="menu"
           aria-expanded={isExportMenuOpen}
@@ -245,7 +260,7 @@
             class="export-menu-item"
             role="menuitem"
             disabled={$editorStore.isBusy || !$hasSelection}
-            on:click={handleExportSelectedClick}
+            onclick={handleExportSelectedClick}
             title={$hasSelection
               ? '選択中のページのみを1つのPDFファイルとして出力します (Ctrl+Shift+S)'
               : '出力するページを選択してください'}
@@ -262,7 +277,7 @@
     <button
       type="button"
       class="btn btn-icon btn-about"
-      on:click={onOpenAbout}
+      onclick={onOpenAbout}
       title="アプリ情報とライセンス (About)"
       aria-label="アプリ情報とライセンス"
     >

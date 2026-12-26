@@ -1,36 +1,47 @@
 <script lang="ts">
-  import {onDestroy, tick} from 'svelte';
+  import {onDestroy, tick, untrack} from 'svelte';
   import {cancelCanvasRender, renderPageToCanvas} from '../pdf/pdfRenderer';
   import {editorStore} from '../state/editorStore';
   import {getSourceAccentColor, type PageItem} from '../types';
 
-  let dialogElement: HTMLElement | null = null;
-  let canvasElement: HTMLCanvasElement | null = null;
-  let zoomPercent = 100;
-  let isRendering = false;
-  let renderError: string | null = null;
+  let dialogElement = $state<HTMLElement | null>(null);
+  let canvasElement = $state<HTMLCanvasElement | null>(null);
+  let zoomPercent = $state(100);
+  let isRendering = $state(false);
+  let renderError = $state<string | null>(null);
   let modalRenderSeq = 0;
   let wasOpen = false;
 
-  $: currentIndex = $editorStore.pages.findIndex((p) => p.id === $editorStore.previewPageId);
-  $: currentPage = (currentIndex >= 0 ? $editorStore.pages[currentIndex] : null) as PageItem | null;
-  $: hasPrev = currentIndex > 0;
-  $: hasNext = currentIndex >= 0 && currentIndex < $editorStore.pages.length - 1;
-  $: accentColor = currentPage ? getSourceAccentColor(currentPage.sourceId) : '#2563eb';
+  const currentIndex = $derived($editorStore.pages.findIndex((p) => p.id === $editorStore.previewPageId));
+  const currentPage = $derived(
+    (currentIndex >= 0 ? $editorStore.pages[currentIndex] : null) as PageItem | null,
+  );
+  const hasPrev = $derived(currentIndex > 0);
+  const hasNext = $derived(currentIndex >= 0 && currentIndex < $editorStore.pages.length - 1);
+  const accentColor = $derived(currentPage ? getSourceAccentColor(currentPage.sourceId) : '#2563eb');
 
-  $: if (currentPage && !wasOpen) {
-    wasOpen = true;
-    void tick().then(() => {
-      dialogElement?.focus();
-    });
-  } else if (!currentPage && wasOpen) {
-    wasOpen = false;
-    modalRenderSeq += 1;
-  }
+  $effect(() => {
+    if (currentPage && !wasOpen) {
+      wasOpen = true;
+      void tick().then(() => {
+        dialogElement?.focus();
+      });
+    } else if (!currentPage && wasOpen) {
+      wasOpen = false;
+      modalRenderSeq += 1;
+    }
+  });
 
-  $: if (canvasElement && currentPage && zoomPercent) {
-    void drawModalPreview(currentPage, zoomPercent);
-  }
+  $effect(() => {
+    const canvas = canvasElement;
+    const page = currentPage;
+    const zoom = zoomPercent;
+    if (canvas && page && zoom) {
+      untrack(() => {
+        void drawModalPreview(page, zoom);
+      });
+    }
+  });
 
   async function drawModalPreview(page: PageItem, zoom: number): Promise<void> {
     if (!canvasElement) {
@@ -80,13 +91,15 @@
 </script>
 
 {#if currentPage}
-  <!-- svelte-ignore a11y-click-events-have-key-events -->
-  <!-- svelte-ignore a11y-no-static-element-interactions -->
-  <div class="modal-backdrop" on:click={() => editorStore.closePreview()}>
+  <!-- svelte-ignore a11y_click_events_have_key_events -->
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="modal-backdrop" onclick={() => editorStore.closePreview()}>
+    <!-- svelte-ignore a11y_click_events_have_key_events -->
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <div
       bind:this={dialogElement}
       class="modal-dialog"
-      on:click|stopPropagation
+      onclick={(e) => e.stopPropagation()}
       role="dialog"
       aria-modal="true"
       tabindex="-1"
@@ -109,7 +122,7 @@
           <button
             type="button"
             class="btn btn-icon"
-            on:click={goPrev}
+            onclick={goPrev}
             disabled={!hasPrev}
             title="前のページ (←)"
           >
@@ -118,7 +131,7 @@
           <button
             type="button"
             class="btn btn-icon"
-            on:click={goNext}
+            onclick={goNext}
             disabled={!hasNext}
             title="次のページ (→)"
           >
@@ -130,7 +143,7 @@
           <button
             type="button"
             class="btn btn-icon"
-            on:click={() => (zoomPercent = Math.max(50, zoomPercent - 25))}
+            onclick={() => (zoomPercent = Math.max(50, zoomPercent - 25))}
             title="縮小"
           >
             －
@@ -139,7 +152,7 @@
           <button
             type="button"
             class="btn btn-icon"
-            on:click={() => (zoomPercent = Math.min(200, zoomPercent + 25))}
+            onclick={() => (zoomPercent = Math.min(200, zoomPercent + 25))}
             title="拡大"
           >
             ＋
@@ -151,7 +164,7 @@
             type="button"
             class="btn btn-icon"
             disabled={$editorStore.isBusy}
-            on:click={() => editorStore.rotatePages([currentPage.id], -90)}
+            onclick={() => editorStore.rotatePages([currentPage.id], -90)}
             title="左に90度回転 (Shift+R / L)"
           >
             ⟲ 左90°
@@ -160,7 +173,7 @@
             type="button"
             class="btn btn-icon"
             disabled={$editorStore.isBusy}
-            on:click={() => editorStore.rotatePages([currentPage.id], 90)}
+            onclick={() => editorStore.rotatePages([currentPage.id], 90)}
             title="右に90度回転 (R)"
           >
             ⟳ 右90°
@@ -169,7 +182,7 @@
             type="button"
             class="btn btn-danger-outline"
             disabled={$editorStore.isBusy}
-            on:click={() => editorStore.deletePages([currentPage.id])}
+            onclick={() => editorStore.deletePages([currentPage.id])}
             title="このページを削除 (Delete)"
           >
             🗑 削除
@@ -178,7 +191,7 @@
           <button
             type="button"
             class="btn btn-secondary"
-            on:click={() => editorStore.closePreview()}
+            onclick={() => editorStore.closePreview()}
             title="閉じる (Esc または Space)"
           >
             閉じる ✕

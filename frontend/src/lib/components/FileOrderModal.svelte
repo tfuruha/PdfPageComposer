@@ -1,20 +1,31 @@
 <script lang="ts">
-  import {tick} from 'svelte';
+  import {tick, untrack} from 'svelte';
   import {getSourceAccentColor, type SourcePDF} from '../types';
 
-  export let isOpen = false;
-  export let mode: 'import' | 'reorder' = 'import';
-  export let initialSources: readonly SourcePDF[] = [];
-  export let pageCountBySourceId: Readonly<Record<string, number>> = {};
-  export let onConfirm: (ordered: SourcePDF[]) => void;
-  export let onCancel: () => void;
+  interface Props {
+    isOpen?: boolean;
+    mode?: 'import' | 'reorder';
+    initialSources?: readonly SourcePDF[];
+    pageCountBySourceId?: Readonly<Record<string, number>>;
+    onConfirm: (ordered: SourcePDF[]) => void;
+    onCancel: () => void;
+  }
 
-  let dialogElement: HTMLElement | null = null;
+  let {
+    isOpen = false,
+    mode = 'import',
+    initialSources = [],
+    pageCountBySourceId = {},
+    onConfirm,
+    onCancel,
+  }: Props = $props();
+
+  let dialogElement = $state<HTMLElement | null>(null);
   let wasOpen = false;
   let openedSourcesSnapshot: SourcePDF[] = [];
-  let currentSources: SourcePDF[] = [];
-  let draggedIndex: number | null = null;
-  let dragOverIndex: number | null = null;
+  let currentSources = $state.raw<SourcePDF[]>([]);
+  let draggedIndex = $state<number | null>(null);
+  let dragOverIndex = $state<number | null>(null);
 
   function deduplicateSources(sources: readonly SourcePDF[]): SourcePDF[] {
     const seen = new Set<string>();
@@ -29,25 +40,29 @@
   }
 
   // モーダルが閉→開に遷移した瞬間のみリストを初期化する（編集中に外部通知等でリセットされないようにする）
-  $: if (isOpen && !wasOpen) {
-    wasOpen = true;
-    const deduped = deduplicateSources(initialSources);
-    openedSourcesSnapshot = deduped;
-    currentSources = [...deduped];
-    draggedIndex = null;
-    dragOverIndex = null;
-    void tick().then(() => {
-      dialogElement?.focus();
-    });
-  } else if (!isOpen && wasOpen) {
-    wasOpen = false;
-    draggedIndex = null;
-    dragOverIndex = null;
-  }
+  $effect(() => {
+    if (isOpen && !wasOpen) {
+      wasOpen = true;
+      const deduped = untrack(() => deduplicateSources(initialSources));
+      openedSourcesSnapshot = deduped;
+      currentSources = [...deduped];
+      draggedIndex = null;
+      dragOverIndex = null;
+      void tick().then(() => {
+        dialogElement?.focus();
+      });
+    } else if (!isOpen && wasOpen) {
+      wasOpen = false;
+      draggedIndex = null;
+      dragOverIndex = null;
+    }
+  });
 
-  $: totalPages = currentSources.reduce(
-    (sum, s) => sum + (mode === 'reorder' ? (pageCountBySourceId[s.id] ?? s.pageCount) : s.pageCount),
-    0,
+  const totalPages = $derived(
+    currentSources.reduce(
+      (sum, s) => sum + (mode === 'reorder' ? (pageCountBySourceId[s.id] ?? s.pageCount) : s.pageCount),
+      0,
+    ),
   );
 
   function moveItem(fromIndex: number, toIndex: number): void {
@@ -159,7 +174,7 @@
 {#if isOpen}
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="modal-backdrop" on:click={handleCancel}>
+  <div class="modal-backdrop" onclick={handleCancel}>
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
@@ -169,7 +184,7 @@
       aria-modal="true"
       tabindex="-1"
       aria-labelledby="file-order-title"
-      on:click|stopPropagation
+      onclick={(e) => e.stopPropagation()}
     >
       <header class="modal-header">
         <div>
@@ -191,7 +206,7 @@
         <button
           type="button"
           class="btn-close"
-          on:click={handleCancel}
+          onclick={handleCancel}
           aria-label="閉じる"
         >
           ✕
@@ -203,7 +218,7 @@
         <button
           type="button"
           class="btn btn-outline btn-sort"
-          on:click={sortNaturalAsc}
+          onclick={sortNaturalAsc}
           title="ファイル名を昇順（1, 2, 10順）でソートします"
         >
           🔤 名前順 (A → Z)
@@ -211,7 +226,7 @@
         <button
           type="button"
           class="btn btn-outline btn-sort"
-          on:click={sortNaturalDesc}
+          onclick={sortNaturalDesc}
           title="ファイル名を降順でソートします"
         >
           🔤 名前順 (Z → A)
@@ -219,7 +234,7 @@
         <button
           type="button"
           class="btn btn-outline btn-sort"
-          on:click={resetOrder}
+          onclick={resetOrder}
           title="開いた直後の初期順に戻します"
         >
           ↺ リセット
@@ -232,16 +247,14 @@
         {:else}
           {#each currentSources as src, index (src.id)}
             <div
-              class="file-row"
-              class:dragging={draggedIndex === index}
-              class:drag-over={dragOverIndex === index}
+              class={['file-row', {dragging: draggedIndex === index, 'drag-over': dragOverIndex === index}]}
               role="listitem"
               draggable="true"
-              on:dragstart={(e) => handleDragStart(index, e)}
-              on:dragover={(e) => handleDragOver(index, e)}
-              on:dragleave={() => handleDragLeave(index)}
-              on:drop={(e) => handleDrop(index, e)}
-              on:dragend={handleDragEnd}
+              ondragstart={(e) => handleDragStart(index, e)}
+              ondragover={(e) => handleDragOver(index, e)}
+              ondragleave={() => handleDragLeave(index)}
+              ondrop={(e) => handleDrop(index, e)}
+              ondragend={handleDragEnd}
             >
               <div class="drag-handle" title="ドラッグして並び替え">⋮⋮</div>
 
@@ -266,7 +279,7 @@
                 <button
                   type="button"
                   class="btn-arrow"
-                  on:click={() => moveUp(index)}
+                  onclick={() => moveUp(index)}
                   disabled={index === 0}
                   title="上へ移動"
                   aria-label="上へ移動"
@@ -276,7 +289,7 @@
                 <button
                   type="button"
                   class="btn-arrow"
-                  on:click={() => moveDown(index)}
+                  onclick={() => moveDown(index)}
                   disabled={index === currentSources.length - 1}
                   title="下へ移動"
                   aria-label="下へ移動"
@@ -287,7 +300,7 @@
                   <button
                     type="button"
                     class="btn-remove"
-                    on:click={() => removeItem(index)}
+                    onclick={() => removeItem(index)}
                     title="このファイルを読み込みから除外"
                     aria-label="除外"
                   >
@@ -305,13 +318,13 @@
           合計 {currentSources.length} ファイル / {totalPages} ページ
         </div>
         <div class="footer-buttons">
-          <button type="button" class="btn btn-outline" on:click={handleCancel}>
+          <button type="button" class="btn btn-outline" onclick={handleCancel}>
             キャンセル
           </button>
           <button
             type="button"
             class="btn btn-primary"
-            on:click={handleConfirm}
+            onclick={handleConfirm}
             disabled={currentSources.length === 0}
           >
             {#if mode === 'import'}

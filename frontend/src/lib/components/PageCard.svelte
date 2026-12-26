@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {onDestroy, onMount} from 'svelte';
+  import {onDestroy, onMount, untrack} from 'svelte';
   import {
     cancelCanvasRender,
     renderHighResPageRegion,
@@ -7,33 +7,52 @@
   } from '../pdf/pdfRenderer';
   import type {PageItem, SelectionMode, ThumbnailSize} from '../types';
 
-  export let page: PageItem;
-  export let outputPageNumber: number;
-  export let isSelected: boolean;
-  export let isCut: boolean = false;
-  export let isFocused: boolean = false;
-  export let isBusy: boolean = false;
-  export let thumbnailSize: ThumbnailSize;
-  export let sourceAccentColor: string = '#2563eb';
-  export let isDiscontinuous: boolean = false;
-  export let prevPageNumber: number | null = null;
-  export let onSelect: (id: string, mode: SelectionMode) => void;
-  export let onPreview: (id: string) => void;
-  export let onRotate: (id: string, delta: 90 | -90) => void;
-  export let onDragStartCard: (event: DragEvent, id: string) => void;
+  interface Props {
+    page: PageItem;
+    outputPageNumber: number;
+    isSelected: boolean;
+    isCut?: boolean;
+    isFocused?: boolean;
+    isBusy?: boolean;
+    thumbnailSize: ThumbnailSize;
+    sourceAccentColor?: string;
+    isDiscontinuous?: boolean;
+    prevPageNumber?: number | null;
+    onSelect: (id: string, mode: SelectionMode) => void;
+    onPreview: (id: string) => void;
+    onRotate: (id: string, delta: 90 | -90) => void;
+    onDragStartCard: (event: DragEvent, id: string) => void;
+  }
 
-  let cardElement: HTMLElement | null = null;
-  let canvasElement: HTMLCanvasElement | null = null;
-  let loupeCanvas: HTMLCanvasElement | null = null;
-  let isVisible = false;
-  let isRendering = false;
-  let renderError: string | null = null;
+  let {
+    page,
+    outputPageNumber,
+    isSelected,
+    isCut = false,
+    isFocused = false,
+    isBusy = false,
+    thumbnailSize,
+    sourceAccentColor = '#2563eb',
+    isDiscontinuous = false,
+    prevPageNumber = null,
+    onSelect,
+    onPreview,
+    onRotate,
+    onDragStartCard,
+  }: Props = $props();
+
+  let cardElement = $state<HTMLElement | null>(null);
+  let canvasElement = $state<HTMLCanvasElement | null>(null);
+  let loupeCanvas = $state<HTMLCanvasElement | null>(null);
+  let isVisible = $state(false);
+  let isRendering = $state(false);
+  let renderError = $state<string | null>(null);
   let observer: IntersectionObserver | null = null;
-  let showLoupe = false;
+  let showLoupe = $state(false);
   let lastRenderKey = '';
   let thumbnailRenderSeq = 0;
   let loupeRenderSeq = 0;
-  let isLoupeHighResLoading = false;
+  let isLoupeHighResLoading = $state(false);
 
   const SIZE_TO_WIDTH: Record<ThumbnailSize, number> = {
     small: 140,
@@ -49,18 +68,31 @@
     heightPercent: 0.28,
   };
 
-  $: targetWidth = SIZE_TO_WIDTH[thumbnailSize];
-  $: targetHeight = Math.round(targetWidth * 1.35);
+  const targetWidth = $derived(SIZE_TO_WIDTH[thumbnailSize]);
+  const targetHeight = $derived(Math.round(targetWidth * 1.35));
 
   // Auto-scroll when keyboard navigation lands on this card
-  $: if (isFocused && cardElement) {
-    cardElement.scrollIntoView({block: 'nearest', inline: 'nearest'});
-  }
+  $effect(() => {
+    if (isFocused && cardElement) {
+      cardElement.scrollIntoView({block: 'nearest', inline: 'nearest'});
+    }
+  });
 
   // Re-render whenever visibility, source page, rotation, or thumbnail size changes
-  $: if (isVisible && canvasElement && page && targetWidth) {
-    void drawThumbnail(page.sourceId, page.originalPage, page.rotation, targetWidth, targetHeight);
-  }
+  $effect(() => {
+    const canvas = canvasElement;
+    const visible = isVisible;
+    const sourceId = page.sourceId;
+    const originalPage = page.originalPage;
+    const rotation = page.rotation;
+    const width = targetWidth;
+    const height = targetHeight;
+    if (visible && canvas && width) {
+      untrack(() => {
+        void drawThumbnail(sourceId, originalPage, rotation, width, height);
+      });
+    }
+  });
 
   async function drawThumbnail(
     sourceId: string,
@@ -174,9 +206,13 @@
     }
   }
 
-  $: if (showLoupe && loupeCanvas) {
-    void updateLoupe();
-  }
+  $effect(() => {
+    if (showLoupe && loupeCanvas) {
+      untrack(() => {
+        void updateLoupe();
+      });
+    }
+  });
 
   function handleCardClick(event: MouseEvent): void {
     if (event.shiftKey) {
@@ -231,20 +267,18 @@
   });
 </script>
 
-<!-- svelte-ignore a11y-no-noninteractive-tabindex -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
   bind:this={cardElement}
-  class="page-card"
-  class:selected={isSelected}
-  class:is-cut={isCut}
+  class={['page-card', {selected: isSelected, 'is-cut': isCut}]}
   draggable="true"
   role="button"
   tabindex="0"
   aria-label={`ページ ${outputPageNumber} (${page.sourceName} の ${page.originalPage} ページ)`}
-  on:click={handleCardClick}
-  on:dblclick={() => onPreview(page.id)}
-  on:keydown={handleKeyDown}
-  on:dragstart={(e) => onDragStartCard(e, page.id)}
+  onclick={handleCardClick}
+  ondblclick={() => onPreview(page.id)}
+  onkeydown={handleKeyDown}
+  ondragstart={(e) => onDragStartCard(e, page.id)}
 >
   <div class="card-header">
     <div class="header-left">
@@ -255,15 +289,14 @@
       </span>
     </div>
 
-    <!-- svelte-ignore a11y-no-static-element-interactions -->
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       class="header-right"
-      on:mouseenter={() => (showLoupe = true)}
-      on:mouseleave={() => (showLoupe = false)}
+      onmouseenter={() => (showLoupe = true)}
+      onmouseleave={() => (showLoupe = false)}
     >
       <span
-        class="orig-page-badge"
-        class:discontinuous={isDiscontinuous}
+        class={['orig-page-badge', {discontinuous: isDiscontinuous}]}
         title={isDiscontinuous
           ? `元PDFのページ連番が飛んでいます (前: p.${prevPageNumber ?? '?'} → 現在: p.${page.originalPage})`
           : `元PDFのページ番号: p.${page.originalPage} (ホバーで右上拡大)`}
@@ -309,7 +342,10 @@
         class="hover-btn"
         disabled={isBusy}
         title="このページを左に90度回転"
-        on:click|stopPropagation={() => onRotate(page.id, -90)}
+        onclick={(e) => {
+          e.stopPropagation();
+          onRotate(page.id, -90);
+        }}
       >
         ⟲
       </button>
@@ -317,7 +353,10 @@
         type="button"
         class="hover-btn preview-btn"
         title="拡大プレビュー (ダブルクリックまたはSpace)"
-        on:click|stopPropagation={() => onPreview(page.id)}
+        onclick={(e) => {
+          e.stopPropagation();
+          onPreview(page.id);
+        }}
       >
         拡大確認
       </button>
@@ -326,7 +365,10 @@
         class="hover-btn"
         disabled={isBusy}
         title="このページを右に90度回転"
-        on:click|stopPropagation={() => onRotate(page.id, 90)}
+        onclick={(e) => {
+          e.stopPropagation();
+          onRotate(page.id, 90);
+        }}
       >
         ⟳
       </button>
